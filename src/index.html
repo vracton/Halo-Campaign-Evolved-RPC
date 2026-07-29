@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Halo: Campaign Evolved Rich Presence</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <section class="hero card">
+        <div>
+          <p class="eyebrow">HALO: CAMPAIGN EVOLVED</p>
+          <h1>Rich Presence</h1>
+        </div>
+        <div class="status-pill">
+          <span id="app-dot" class="dot waiting"></span>
+          <span id="app-status">Waiting for game</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-heading">
+          <div>
+            <h2>OpenXBL</h2>
+            <p>Mission presence</p>
+          </div>
+          <span id="xbl-status" class="muted">Key required</span>
+        </div>
+        <input
+          id="api-key"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Paste OpenXBL API key"
+        />
+      </section>
+
+      <section id="extra-card" class="card extra-card missing">
+        <div class="section-heading">
+          <div>
+            <h2>Extra info</h2>
+            <p id="extra-detail">Lua telemetry was not detected</p>
+          </div>
+          <span id="extra-status" class="detection">Not detected</span>
+        </div>
+        <div class="extra-actions">
+          <label class="switch-row">
+            <span>Broadcast extra info</span>
+            <input id="extra-enabled" type="checkbox" />
+            <span class="switch"><span></span></span>
+          </label>
+          <button id="install-button" type="button">Install</button>
+        </div>
+      </section>
+
+      <section class="card settings">
+        <label class="check-row">
+          <input id="minimize-on-close" type="checkbox" />
+          <span>Minimize to tray when closed</span>
+        </label>
+      </section>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

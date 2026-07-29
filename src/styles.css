@@ -1,0 +1,258 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  background: #050605;
+  color: #edf4ef;
+  --panel: #090b09;
+  --panel-2: #0d100d;
+  --border: #242924;
+  --muted: #929992;
+  --green: #507d2a;
+  --green-dim: #18240f;
+  --red: #ff7f78;
+  --red-dim: #3b1c1b;
+  --amber: #d9b96d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 90% -10%, rgba(80, 125, 42, 0.11), transparent 42%),
+    #050605;
+  user-select: none;
+}
+
+main {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.card {
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(145deg, var(--panel-2), var(--panel));
+}
+
+.hero,
+.section-heading,
+.extra-actions,
+.switch-row,
+.check-row {
+  display: flex;
+  align-items: center;
+}
+
+.hero,
+.section-heading,
+.extra-actions {
+  justify-content: space-between;
+}
+
+.eyebrow {
+  margin: 0 0 3px;
+  color: #6f9b48;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+
+h2 {
+  font-size: 14px;
+}
+
+.section-heading p,
+.muted {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.section-heading > div {
+  min-width: 0;
+}
+
+#extra-detail {
+  max-width: 325px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-pill,
+.detection {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #0c110f;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.dot.active {
+  background: var(--green);
+  box-shadow: 0 0 9px var(--green);
+}
+
+.dot.waiting {
+  background: var(--amber);
+}
+
+input[type="password"] {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  background: #0b100e;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+input[type="password"]:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(80, 125, 42, 0.12);
+}
+
+.extra-card.missing {
+  border: none;
+}
+
+.extra-card.missing .detection {
+  border-color: #63312e;
+  background: var(--red-dim);
+  color: var(--red);
+}
+
+.extra-card.detected {
+  border: none;
+}
+
+.extra-card.detected .detection {
+  border-color: var(--green);
+  background: var(--green-dim);
+  color: var(--green);
+}
+
+.extra-actions {
+  margin-top: 13px;
+}
+
+button {
+  width: 92px;
+  padding: 8px 12px;
+  border: 1px solid #6c3935;
+  border-radius: 8px;
+  background: #482522;
+  color: #ffe4e1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #5b2d29;
+}
+
+.switch-row {
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.switch-row input,
+.check-row input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch {
+  width: 34px;
+  height: 19px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #29312d;
+  transition: 0.18s ease;
+}
+
+.switch span {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #a7b2ac;
+  transition: 0.18s ease;
+}
+
+.switch-row input:checked + .switch {
+  border-color: #6d963f;
+  background: var(--green);
+}
+
+.switch-row input:checked + .switch span {
+  transform: translateX(15px);
+  background: white;
+}
+
+.settings {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.check-row {
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.check-row input {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.error {
+  color: var(--red);
+}
