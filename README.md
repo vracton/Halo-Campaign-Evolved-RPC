@@ -28,6 +28,8 @@
 ## Reporting Issues
 To report issues (yes, there will likely be some - this is an early release), please open an [issue](https://github.com/vracton/Halo-Campaign-Evolved-RPC/issues) or DM `vracto` on Discord.
 
+(also if you know how to get a colon in the activity name on Discord, please let me know)
+
 ## Acknowledgements
 
 - **1Stalk** - for developing a [similar mod](https://github.com/1Stalk/Forza-Horizon-Discord-Rich-Presence) for Forza Horizon games, which I used as a reference for this project.
