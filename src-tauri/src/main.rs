@@ -191,6 +191,13 @@ fn activity_state(weapon_id: Option<&str>) -> Option<String> {
     }
 }
 
+fn is_menu_presence(presence: &str) -> bool {
+    matches!(
+        presence.trim().to_ascii_lowercase().as_str(),
+        "in menus" | "main menu" | "title screen"
+    )
+}
+
 fn presence_details(
     game_running: bool,
     xbl_in_menus: bool,
@@ -348,9 +355,7 @@ fn main() {
                     let telemetry = read_telemetry();
                     let extra_enabled = extra_info_enabled.load(Ordering::Relaxed);
                     let extra_active = extra_enabled && telemetry.detected;
-                    let in_menus = xbl_presence
-                        .as_deref()
-                        .is_some_and(|value| value.eq_ignore_ascii_case("in menus"));
+                    let in_menus = xbl_presence.as_deref().is_some_and(is_menu_presence);
 
                     let telemetry_state = telemetry.state.as_ref();
                     let xbl_mission = xbl_presence.as_deref().and_then(mission_from_xbl);
@@ -473,5 +478,12 @@ mod tests {
             Some("In Menus".into())
         );
         assert_eq!(presence_details(false, false, true, None, None), None);
+    }
+
+    #[test]
+    fn recognizes_title_screen_as_menu_presence() {
+        assert!(is_menu_presence("Title screen"));
+        assert!(is_menu_presence("in menus"));
+        assert!(!is_menu_presence("Campaign - Halo"));
     }
 }

@@ -1,5 +1,6 @@
 local VERSION = 1
 local UPDATE_INTERVAL_MS = 1000
+local RETRY_COOLDOWN_SECONDS = 3
 local APP_DIR = (os.getenv("LOCALAPPDATA") or ".") .. "\\HaloCAERPC"
 local STATE_PATH = APP_DIR .. "\\state.json"
 local TEMP_PATH = APP_DIR .. "\\state.tmp"
@@ -18,7 +19,25 @@ local MISSIONS = {
     D40 = "The Maw",
 }
 
-local scan_running = false
+local collection_running = false
+local write_running = false
+local pending_snapshot = nil
+local snapshot_ready = false
+
+local cache = {
+    player_controller = nil,
+    player_controller_address = nil,
+    campaign_world = nil,
+    world_address = nil,
+    world_name = nil,
+    objective_block = nil,
+    objective_block_address = nil,
+    weapon_cradle = nil,
+    weapon_cradle_address = nil,
+    world_retry_at = 0,
+    objective_retry_at = 0,
+    weapon_retry_at = 0,
+}
 
 local function is_live(object)
     return object
@@ -43,7 +62,26 @@ local function json_string(value)
     return "\"" .. escaped .. "\""
 end
 
-local function find_campaign_world()
+local function clear_world_and_hud_cache()
+    cache.player_controller = nil
+    cache.player_controller_address = nil
+    cache.campaign_world = nil
+    cache.world_address = nil
+    cache.world_name = nil
+    cache.objective_block = nil
+    cache.objective_block_address = nil
+    cache.weapon_cradle = nil
+    cache.weapon_cradle_address = nil
+    cache.world_retry_at = 0
+    cache.objective_retry_at = 0
+    cache.weapon_retry_at = 0
+end
+
+local function discover_campaign_world()
+    if os.time() < cache.world_retry_at then
+        return nil
+    end
+
     local controllers = FindAllOf("PlayerController") or {}
     for _, controller in ipairs(controllers) do
         if is_live(controller) then
@@ -52,17 +90,74 @@ local function find_campaign_world()
             end)
             if ok and is_live(world) then
                 local full_name = world:GetFullName()
+                local world_address = world:GetAddress()
                 if full_name:find("/Game/Levels/Halo1/Solo/", 1, true) then
+                    if cache.world_address
+                        and (world_address ~= cache.world_address or full_name ~= cache.world_name) then
+                        clear_world_and_hud_cache()
+                    end
+                    cache.player_controller = controller
+                    cache.player_controller_address = controller:GetAddress()
+                    cache.campaign_world = world
+                    cache.world_address = world_address
+                    cache.world_name = full_name
                     return full_name
                 end
             end
         end
     end
+
+    cache.world_retry_at = os.time() + RETRY_COOLDOWN_SECONDS
     return nil
 end
 
+local function read_campaign_world_name()
+    if cache.player_controller
+        and (not is_live(cache.player_controller)
+            or cache.player_controller:GetAddress() ~= cache.player_controller_address) then
+        cache.player_controller = nil
+        cache.player_controller_address = nil
+    end
+    if cache.campaign_world
+        and (not is_live(cache.campaign_world)
+            or cache.campaign_world:GetAddress() ~= cache.world_address) then
+        clear_world_and_hud_cache()
+    end
+
+    if cache.player_controller and cache.campaign_world then
+        local ok, current_world = pcall(function()
+            return cache.player_controller:GetWorld()
+        end)
+        if ok and is_live(current_world) then
+            local full_name = current_world:GetFullName()
+            local current_world_address = current_world:GetAddress()
+            if current_world_address ~= cache.world_address or full_name ~= cache.world_name then
+                -- A world transition invalidates every cached HUD reference.
+                local controller = cache.player_controller
+                local controller_address = cache.player_controller_address
+                clear_world_and_hud_cache()
+                if full_name:find("/Game/Levels/Halo1/Solo/", 1, true) then
+                    cache.player_controller = controller
+                    cache.player_controller_address = controller_address
+                    cache.campaign_world = current_world
+                    cache.world_address = current_world_address
+                    cache.world_name = full_name
+                    return full_name
+                end
+                cache.world_retry_at = os.time() + RETRY_COOLDOWN_SECONDS
+                return nil
+            end
+            return full_name
+        end
+
+        clear_world_and_hud_cache()
+    end
+
+    return discover_campaign_world()
+end
+
 local function read_mission()
-    local world_name = find_campaign_world()
+    local world_name = read_campaign_world_name()
     if not world_name then
         return nil
     end
@@ -71,7 +166,27 @@ local function read_mission()
     return level_code and MISSIONS[string.upper(level_code)] or nil
 end
 
+local function read_objective_text(block)
+    local ok, text = pcall(function()
+        return block.Text:ToString()
+    end)
+    return ok and text ~= "" and text or nil
+end
+
 local function read_objective()
+    if cache.objective_block
+        and (not is_live(cache.objective_block)
+            or cache.objective_block:GetAddress() ~= cache.objective_block_address) then
+        cache.objective_block = nil
+        cache.objective_block_address = nil
+    end
+    if cache.objective_block then
+        return read_objective_text(cache.objective_block)
+    end
+    if os.time() < cache.objective_retry_at then
+        return nil
+    end
+
     local blocks = FindAllOf("RichTextBlock") or {}
     for _, block in ipairs(blocks) do
         if is_live(block) then
@@ -79,53 +194,94 @@ local function read_objective()
             if full_name:find(".WBP_HUD_Main_C_", 1, true)
                 and full_name:find(".ObjectivesPanel.", 1, true)
                 and full_name:find(".ObjectiveTextBlock", 1, true) then
-                local ok, text = pcall(function()
-                    return block.Text:ToString()
-                end)
-                if ok and text ~= "" then
-                    return text
-                end
+                -- Keep the block cached even while its current text is empty.
+                cache.objective_block = block
+                cache.objective_block_address = block:GetAddress()
+                return read_objective_text(block)
             end
         end
+    end
+
+    cache.objective_retry_at = os.time() + RETRY_COOLDOWN_SECONDS
+    return nil
+end
+
+local function read_weapon_from_cradle(widget)
+    local ok, component = pcall(function()
+        return widget.PrimaryWeaponComponent
+    end)
+    if ok and is_live(component) then
+        local outer_ok, actor = pcall(function()
+            return component:GetOuter()
+        end)
+        if outer_ok and is_live(actor) then
+            return actor:GetClass():GetFName():ToString()
+        end
+
+        return component:GetFullName():match("(BP_[%w_]-WeaponActor_C)")
     end
     return nil
 end
 
 local function read_primary_weapon_id()
-    local widgets = FindAllOf("UserWidget") or {}
-    for _, widget in ipairs(widgets) do
-        if is_live(widget) then
-            local full_name = widget:GetFullName()
-            if full_name:find("WBP_WeaponCradle_C ", 1, true) == 1
-                and full_name:find(".WBP_HUD_Main_C_", 1, true) then
-                local ok, component = pcall(function()
-                    return widget.PrimaryWeaponComponent
-                end)
-                if ok and is_live(component) then
-                    local outer_ok, actor = pcall(function()
-                        return component:GetOuter()
-                    end)
-                    if outer_ok and is_live(actor) then
-                        return actor:GetClass():GetFName():ToString()
-                    end
-
-                    return component:GetFullName():match("(BP_[%w_]-WeaponActor_C)")
+    if cache.weapon_cradle
+        and (not is_live(cache.weapon_cradle)
+            or cache.weapon_cradle:GetAddress() ~= cache.weapon_cradle_address) then
+        cache.weapon_cradle = nil
+        cache.weapon_cradle_address = nil
+    end
+    if not cache.weapon_cradle and os.time() >= cache.weapon_retry_at then
+        local widgets = FindAllOf("UserWidget") or {}
+        for _, widget in ipairs(widgets) do
+            if is_live(widget) then
+                local full_name = widget:GetFullName()
+                if full_name:find("WBP_WeaponCradle_C ", 1, true) == 1
+                    and full_name:find(".WBP_HUD_Main_C_", 1, true) then
+                    cache.weapon_cradle = widget
+                    cache.weapon_cradle_address = widget:GetAddress()
+                    break
                 end
             end
         end
+
+        if not cache.weapon_cradle then
+            cache.weapon_retry_at = os.time() + RETRY_COOLDOWN_SECONDS
+        end
     end
-    return nil
+
+    -- Resolve the current component and actor every time so weapon swaps stay live.
+    return cache.weapon_cradle and read_weapon_from_cradle(cache.weapon_cradle) or nil
 end
 
-local function write_state()
+local function collect_unreal_state()
+    local mission = read_mission()
+    local objective = nil
+    local primary_weapon_id = nil
+    if mission then
+        objective = read_objective()
+        primary_weapon_id = read_primary_weapon_id()
+    end
+
+    return {
+        version = VERSION,
+        mission = mission,
+        objective = objective,
+        primaryWeaponId = primary_weapon_id,
+        difficulty = nil,
+        scriptPath = SCRIPT_PATH,
+    }
+end
+
+local function write_snapshot(snapshot)
     local json = string.format(
-        "{\"version\":%d,\"updatedAt\":%d,\"mission\":%s,\"objective\":%s,\"primaryWeaponId\":%s,\"difficulty\":null,\"scriptPath\":%s}",
-        VERSION,
+        "{\"version\":%d,\"updatedAt\":%d,\"mission\":%s,\"objective\":%s,\"primaryWeaponId\":%s,\"difficulty\":%s,\"scriptPath\":%s}",
+        snapshot.version,
         os.time() * 1000,
-        json_string(read_mission()),
-        json_string(read_objective()),
-        json_string(read_primary_weapon_id()),
-        json_string(SCRIPT_PATH)
+        json_string(snapshot.mission),
+        json_string(snapshot.objective),
+        json_string(snapshot.primaryWeaponId),
+        json_string(snapshot.difficulty),
+        json_string(snapshot.scriptPath)
     )
 
     local file = io.open(TEMP_PATH, "wb")
@@ -135,6 +291,7 @@ local function write_state()
 
     file:write(json)
     file:close()
+
     os.remove(STATE_PATH)
     os.rename(TEMP_PATH, STATE_PATH)
 end
@@ -143,18 +300,34 @@ os.execute('mkdir "' .. APP_DIR .. '" >nul 2>nul')
 print("[HCERPCProbe] Writing telemetry to " .. STATE_PATH .. "\n")
 
 LoopAsync(UPDATE_INTERVAL_MS, function()
-    if scan_running then
-        return false
-    end
+    -- Transfer a completed game-thread snapshot before clearing the shared handoff.
+    if snapshot_ready and not write_running then
+        local snapshot = pending_snapshot
+        pending_snapshot = nil
+        snapshot_ready = false
 
-    scan_running = true
-    ExecuteInGameThread(function()
-        local ok, error_message = pcall(write_state)
+        write_running = true
+        local ok, error_message = pcall(write_snapshot, snapshot)
+        write_running = false
         if not ok then
             print("[HCERPCProbe] " .. tostring(error_message) .. "\n")
         end
-        scan_running = false
-    end)
+    end
+
+    if not collection_running and not snapshot_ready and pending_snapshot == nil then
+        collection_running = true
+        ExecuteInGameThread(function()
+            local ok, snapshot_or_error = pcall(collect_unreal_state)
+            if ok then
+                -- Only this plain-data snapshot crosses back to the background loop.
+                pending_snapshot = snapshot_or_error
+                snapshot_ready = true
+            else
+                print("[HCERPCProbe] " .. tostring(snapshot_or_error) .. "\n")
+            end
+            collection_running = false
+        end)
+    end
 
     return false
 end)
