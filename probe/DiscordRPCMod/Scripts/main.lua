@@ -5,7 +5,7 @@ local PROFILE_BATCH_SIZE = 5
 local APP_DIR = (os.getenv("LOCALAPPDATA") or ".") .. "\\HaloCAERPC"
 local STATE_PATH = APP_DIR .. "\\state.json"
 local TEMP_PATH = APP_DIR .. "\\state.tmp"
--- local PROFILE_PATH = APP_DIR .. "\\telemetry-profile.jsonl"
+local PROFILE_PATH = APP_DIR .. "\\telemetry-profile.jsonl"
 local SCRIPT_PATH = debug.getinfo(1, "S").source:gsub("^@", "")
 local SESSION_STARTED_AT = os.time() * 1000
 
