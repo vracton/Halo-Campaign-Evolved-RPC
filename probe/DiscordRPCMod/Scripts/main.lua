@@ -425,18 +425,13 @@ local function write_snapshot(snapshot)
         scan_free_write_count = scan_free_write_count + 1
     end
 
-    local mission = snapshot.mission
-    if mission then
-        mission = mission .. " " .. tostring(scan_free_write_count)
-    end
-
     local updated_at = os.time() * 1000
     local serialization_start = now_ms()
     local json = string.format(
         "{\"version\":%d,\"updatedAt\":%d,\"mission\":%s,\"objective\":%s,\"primaryWeaponId\":%s,\"difficulty\":%s,\"scriptPath\":%s}",
         snapshot.version,
         updated_at,
-        json_string(mission),
+        json_string(snapshot.mission),
         json_string(snapshot.objective),
         json_string(snapshot.primaryWeaponId),
         json_string(snapshot.difficulty),
