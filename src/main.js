@@ -64,11 +64,30 @@ function renderStatus(status) {
 
   extraCard.classList.toggle("missing", !status.telemetryDetected);
   extraCard.classList.toggle("detected", status.telemetryDetected);
-  extraStatus.textContent = status.telemetryDetected ? "Detected" : "Not detected";
+  const gameActive = status.gameRunning || status.broadcasting;
+  const incompatible = status.telemetryIncompatible;
+  const notInstalled =
+    gameActive && !status.telemetryDirectoryExists && !status.telemetryDetected;
+  extraStatus.textContent = status.telemetryDetected
+    ? "Detected"
+    : incompatible
+      ? "Incompatible versions"
+    : notInstalled
+      ? "Not installed"
+      : "Not detected";
   extraDetail.textContent = status.telemetryDetected
     ? "Lua telemetry is active"
-    : "Lua telemetry was not detected";
+    : incompatible
+      ? "Lua telemetry and app versions do not match"
+    : notInstalled
+      ? "Lua telemetry is not installed"
+      : "Lua telemetry was not detected";
   extraDetail.title = "";
+  installButton.textContent = incompatible
+    ? "Install"
+    : notInstalled
+      ? "Download"
+      : "Fix?";
   installButton.hidden = status.telemetryDetected;
 }
 

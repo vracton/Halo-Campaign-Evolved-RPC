@@ -1,4 +1,4 @@
-local VERSION = 1
+local VERSION = 2
 local UPDATE_INTERVAL_MS = 1000
 local RETRY_COOLDOWN_SECONDS = 3
 local APP_DIR = (os.getenv("LOCALAPPDATA") or ".") .. "\\HaloCAERPC"
@@ -26,6 +26,9 @@ local collection_running = false
 local write_running = false
 local pending_snapshot = nil
 local snapshot_ready = false
+local current_chapter = nil
+local chapter_hook_registered = false
+local chapter_hook_retry_at = 0
 
 local cache = {
     player_controller = nil,
@@ -78,6 +81,46 @@ local function clear_world_and_hud_cache()
     cache.world_retry_at = 0
     cache.objective_retry_at = 0
     cache.weapon_retry_at = 0
+    current_chapter = nil
+end
+
+local function text_parameter_to_string(parameter)
+    local ok, text = pcall(function()
+        local value = parameter and parameter:get() or nil
+        if type(value) == "string" then
+            return value
+        end
+        return value and value:ToString() or nil
+    end)
+    return ok and text ~= "" and text or nil
+end
+
+-- Chapter cards are transient, so remember the latest title delivered to the HUD.
+local function capture_chapter_title(_, title_text, title_text_2, title_text_3)
+    local title = text_parameter_to_string(title_text)
+        or text_parameter_to_string(title_text_2)
+        or text_parameter_to_string(title_text_3)
+    if title then
+        current_chapter = title
+    end
+end
+
+local function ensure_chapter_hook()
+    if chapter_hook_registered or os.time() < chapter_hook_retry_at then
+        return
+    end
+
+    local ok = pcall(function()
+        RegisterHook(
+            "/Game/Blueprints/BP_MeteoriteHUD.BP_MeteoriteHUD_C:OnCutsceneTitleChanged",
+            capture_chapter_title
+        )
+    end)
+    if ok then
+        chapter_hook_registered = true
+    else
+        chapter_hook_retry_at = os.time() + RETRY_COOLDOWN_SECONDS
+    end
 end
 
 local function discover_campaign_world()
@@ -270,6 +313,7 @@ local function read_primary_weapon_id()
 end
 
 local function collect_unreal_state()
+    ensure_chapter_hook()
     local mission = read_mission()
     local objective = nil
     local primary_weapon_id = nil
@@ -281,6 +325,7 @@ local function collect_unreal_state()
     return {
         version = VERSION,
         mission = mission,
+        chapter = mission and current_chapter or nil,
         objective = objective,
         primaryWeaponId = primary_weapon_id,
         difficulty = nil,
@@ -290,10 +335,11 @@ end
 
 local function write_snapshot(snapshot)
     local json = string.format(
-        "{\"version\":%d,\"updatedAt\":%d,\"mission\":%s,\"objective\":%s,\"primaryWeaponId\":%s,\"difficulty\":%s,\"scriptPath\":%s}",
+        "{\"version\":%d,\"updatedAt\":%d,\"mission\":%s,\"chapter\":%s,\"objective\":%s,\"primaryWeaponId\":%s,\"difficulty\":%s,\"scriptPath\":%s}",
         snapshot.version,
         os.time() * 1000,
         json_string(snapshot.mission),
+        json_string(snapshot.chapter),
         json_string(snapshot.objective),
         json_string(snapshot.primaryWeaponId),
         json_string(snapshot.difficulty),

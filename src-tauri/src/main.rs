@@ -21,8 +21,9 @@ use weapons::WeaponKind;
 const APP_NAME: &str = "Halo: Campaign Evolved";
 const APPLICATION_ID: &str = "1531804156933963989";
 const GAME_PROCESS: &str = "HaloCampaignEvolved.exe";
+const TELEMETRY_VERSION: u32 = 2;
 const TELEMETRY_MAX_AGE_MS: u64 = 4_000;
-const INSTALL_URL: &str = "https://github.com/vracton/Halo-Campaign-Evolved-RPC/";
+const INSTALL_URL: &str = "https://github.com/vracton/Halo-Campaign-Evolved-RPC/releases";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +31,7 @@ struct TelemetryState {
     version: u32,
     updated_at: u64,
     mission: Option<String>,
+    chapter: Option<String>,
     objective: Option<String>,
     primary_weapon_id: Option<String>,
     difficulty: Option<String>,
@@ -38,6 +40,7 @@ struct TelemetryState {
 #[derive(Clone, Debug, Default)]
 struct TelemetrySnapshot {
     detected: bool,
+    incompatible: bool,
     state: Option<TelemetryState>,
 }
 
@@ -47,6 +50,8 @@ struct StatusPayload {
     game_running: bool,
     xbl_status: String,
     telemetry_detected: bool,
+    telemetry_incompatible: bool,
+    telemetry_directory_exists: bool,
     broadcasting: bool,
     presence_details: String,
     presence_state: String,
@@ -135,6 +140,12 @@ fn telemetry_path() -> Option<PathBuf> {
         .map(|path| path.join("HaloCAERPC").join("state.json"))
 }
 
+fn telemetry_directory_exists() -> bool {
+    telemetry_path()
+        .and_then(|path| path.parent().map(PathBuf::from))
+        .is_some_and(|path| path.is_dir())
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -154,8 +165,10 @@ fn read_telemetry() -> TelemetrySnapshot {
     };
 
     let age = now_ms().saturating_sub(state.updated_at);
+    let fresh = age <= TELEMETRY_MAX_AGE_MS;
     TelemetrySnapshot {
-        detected: state.version == 1 && age <= TELEMETRY_MAX_AGE_MS,
+        detected: fresh && state.version == TELEMETRY_VERSION,
+        incompatible: fresh && state.version != TELEMETRY_VERSION,
         state: Some(state),
     }
 }
@@ -196,12 +209,17 @@ fn presence_details(
     xbl_in_menus: bool,
     extra_active: bool,
     telemetry_mission: Option<&str>,
+    telemetry_chapter: Option<&str>,
     xbl_mission: Option<&str>,
 ) -> Option<String> {
     if xbl_in_menus || (game_running && telemetry_mission.is_none() && xbl_mission.is_none()) {
         Some("In Menus".to_string())
     } else if extra_active {
-        telemetry_mission.or(xbl_mission).map(str::to_string)
+        telemetry_mission.or(xbl_mission).map(|mission| {
+            telemetry_chapter
+                .map(|chapter| format!("{mission} - {chapter}"))
+                .unwrap_or_else(|| mission.to_string())
+        })
     } else {
         xbl_mission.map(str::to_string)
     }
@@ -356,6 +374,8 @@ fn main() {
                     let xbl_mission = xbl_presence.as_deref().and_then(mission_from_xbl);
                     let telemetry_mission =
                         telemetry_state.and_then(|state| optional_text(&state.mission));
+                    let telemetry_chapter =
+                        telemetry_state.and_then(|state| optional_text(&state.chapter));
 
                     let show_menus = in_menus
                         || (game_running && telemetry_mission.is_none() && xbl_mission.is_none());
@@ -364,6 +384,7 @@ fn main() {
                         in_menus,
                         extra_active,
                         telemetry_mission,
+                        telemetry_chapter,
                         xbl_mission.as_deref(),
                     );
 
@@ -398,6 +419,8 @@ fn main() {
                             "Waiting for game".into()
                         },
                         telemetry_detected: telemetry.detected,
+                        telemetry_incompatible: telemetry.incompatible,
+                        telemetry_directory_exists: telemetry_directory_exists(),
                         broadcasting,
                         presence_details: details.unwrap_or_default(),
                         presence_state: rich_state.unwrap_or_default(),
@@ -469,9 +492,28 @@ mod tests {
     #[test]
     fn uses_menu_presence_while_game_has_no_activity() {
         assert_eq!(
-            presence_details(true, false, true, None, None),
+            presence_details(true, false, true, None, None, None),
             Some("In Menus".into())
         );
-        assert_eq!(presence_details(false, false, true, None, None), None);
+        assert_eq!(presence_details(false, false, true, None, None, None), None);
+    }
+
+    #[test]
+    fn appends_chapter_to_mission_details() {
+        assert_eq!(
+            presence_details(
+                true,
+                false,
+                true,
+                Some("Halo"),
+                Some("Flawless Cowboy"),
+                None,
+            ),
+            Some("Halo - Flawless Cowboy".into())
+        );
+        assert_eq!(
+            presence_details(true, false, true, Some("Halo"), None, None),
+            Some("Halo".into())
+        );
     }
 }
