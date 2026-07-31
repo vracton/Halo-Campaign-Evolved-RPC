@@ -7,16 +7,19 @@ local TEMP_PATH = APP_DIR .. "\\state.tmp"
 local SCRIPT_PATH = debug.getinfo(1, "S").source:gsub("^@", "")
 
 local MISSIONS = {
-    A10 = "The Pillar of Autumn",
+    A15 = "The Pillar of Autumn",
     A30 = "Halo",
-    A50 = "Truth and Reconciliation",
+    A50 = "The Truth and Reconciliation",
     B30 = "The Silent Cartographer",
     B40 = "Assault on the Control Room",
     C10 = "343 Guilty Spark",
     C20 = "The Library",
-    C40 = "Two Betrayals",
+    C45 = "Two Betrayals",
     D20 = "Keyes",
     D40 = "The Maw",
+    E10 = "Boarding Action",
+    E20 = "The Most Dangerous Game",
+    E30 = "Heavy Burden",
 }
 
 local collection_running = false
@@ -162,8 +165,21 @@ local function read_mission()
         return nil
     end
 
-    local level_code = world_name:match("/Solo/([^/%.]+)")
-    return level_code and MISSIONS[string.upper(level_code)] or nil
+    local normalized_name = string.upper(world_name)
+    for component in normalized_name:gmatch("[^/%s%.:]+") do
+        if MISSIONS[component] then
+            return MISSIONS[component]
+        end
+    end
+
+    for component in normalized_name:gmatch("[^/%s%.:]+") do
+        local level_code = component:match("^([A-Z]%d%d)[_%-]")
+        if level_code and MISSIONS[level_code] then
+            return MISSIONS[level_code]
+        end
+    end
+
+    return nil
 end
 
 local function read_objective_text(block)
